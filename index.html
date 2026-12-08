@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sistema de Inventarios y Punto de Venta (POS)</title>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+
+  <!-- Barra Lateral (Sidebar) -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-icon">🛒</div>
+      <div>
+        <h2>Inventario POS</h2>
+        <span>Ventas & Almacén</span>
+      </div>
+    </div>
+
+    <ul class="nav-menu">
+      <li class="nav-item active" data-target="tab-pos">
+        <span>💳</span>
+        <span>Punto de Venta</span>
+      </li>
+      <li class="nav-item" data-target="tab-productos">
+        <span>📦</span>
+        <span>Productos & Stock</span>
+      </li>
+      <li class="nav-item" data-target="tab-compras">
+        <span>📥</span>
+        <span>Compras / Entradas</span>
+      </li>
+      <li class="nav-item" data-target="tab-historial">
+        <span>📜</span>
+        <span>Historial de Ventas</span>
+      </li>
+      <li class="nav-item" data-target="tab-catalogos">
+        <span>📑</span>
+        <span>Categorías & Empleados</span>
+      </li>
+    </ul>
+
+    <div class="server-status-card">
+      <span id="status-indicator" class="status-indicator status-offline"></span>
+      <span id="status-text">Verificando API (8081)...</span>
+    </div>
+  </aside>
+
+  <!-- Contenedor Principal -->
+  <div class="main-wrapper">
+    <header class="topbar">
+      <h1 id="page-title">Punto de Venta</h1>
+      <div>
+        <button class="btn btn-secondary btn-sm" onclick="location.reload()">🔄 Refrescar</button>
+      </div>
+    </header>
+
+    <main class="content">
+
+      <!-- =========================================================
+           1. PESTAÑA: PUNTO DE VENTA (POS)
+           ========================================================= -->
+      <section id="tab-pos" class="tab-pane active">
+        <div class="pos-container">
+          <!-- Columna Izquierda: Catálogo y Buscador -->
+          <div class="pos-products-panel">
+            <div class="card" style="margin-bottom: 0;">
+              <div class="pos-search-bar">
+                <input type="text" id="pos-barcode-input" class="form-control" placeholder="🔍 Escanear código de barras y presionar Enter..." style="flex: 1.2;">
+                <input type="text" id="pos-search-input" class="form-control" placeholder="Buscar por nombre..." oninput="filterPOSProducts()" style="flex: 1;">
+              </div>
+            </div>
+
+            <div class="pos-products-grid" id="pos-grid">
+              <!-- Renderizado de tarjetas de producto para venta -->
+            </div>
+          </div>
+
+          <!-- Columna Derecha: Ticket / Carrito de Cobro -->
+          <div class="pos-ticket-panel">
+            <div class="pos-ticket-header">
+              <div class="form-group" style="margin-bottom: 0;">
+                <label for="pos-empleado-select" style="font-size: 0.8rem;">Cajero / Empleado:</label>
+                <select id="pos-empleado-select" class="form-control" style="font-size: 0.85rem; padding: 0.4rem;">
+                  <option value="">Cargando empleados...</option>
+                </select>
+              </div>
+            </div>
+
+            <div style="padding: 0.75rem 1.25rem 0; display: flex; justify-content: space-between; align-items: center;">
+              <h4 style="font-size: 0.95rem; font-weight: 700;">Detalle de Venta</h4>
+              <span id="pos-ticket-count" class="badge badge-blue">0 items</span>
+            </div>
+
+            <div class="pos-ticket-items" id="pos-ticket-items">
+              <div style="text-align:center; color: var(--gray-500); margin-top: 3rem;">El carrito está vacío.</div>
+            </div>
+
+            <div class="pos-ticket-footer">
+              <div class="ticket-total-row">
+                <span>Total a Cobrar:</span>
+                <span id="pos-ticket-total" style="color: var(--primary);">$0.00</span>
+              </div>
+              <div style="display: flex; gap: 0.5rem;">
+                <button class="btn btn-secondary btn-sm" onclick="clearCart()">Vaciar</button>
+                <button class="btn btn-success btn-block" onclick="submitSale()">✅ Cobrar Venta</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           2. PESTAÑA: PRODUCTOS & INVENTARIO
+           ========================================================= -->
+      <section id="tab-productos" class="tab-pane">
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">📦 Catálogo de Productos y Existencias</h3>
+            <div style="display: flex; gap: 0.5rem;">
+              <button class="btn btn-secondary btn-sm" onclick="loadProductsTable(true)">⚠️ Solo Bajo Stock</button>
+              <button class="btn btn-secondary btn-sm" onclick="loadProductsTable(false)">Todos</button>
+              <button class="btn btn-primary btn-sm" onclick="openModalProduct()">+ Nuevo Producto</button>
+            </div>
+          </div>
+          <div class="table-responsive">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Cód. Barras</th>
+                  <th>Nombre Producto</th>
+                  <th>Categoría</th>
+                  <th>P. Compra</th>
+                  <th>P. Venta</th>
+                  <th>Existencias</th>
+                  <th>Estado</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="productos-table-body">
+                <tr><td colspan="9" style="text-align:center;">Cargando inventario...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           3. PESTAÑA: COMPRAS / ENTRADAS DE ALMACÉN
+           ========================================================= -->
+      <section id="tab-compras" class="tab-pane">
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">📥 Registro de Compras y Abastecimiento</h3>
+            <button class="btn btn-primary" onclick="openModalPurchase()">+ Registrar Compra</button>
+          </div>
+          <div class="table-responsive">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Fecha de Compra</th>
+                  <th>Comprador / Empleado</th>
+                  <th>Renglones</th>
+                  <th>Total Compra</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="compras-table-body">
+                <tr><td colspan="6" style="text-align:center;">Cargando compras...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           4. PESTAÑA: HISTORIAL GENERAL
+           ========================================================= -->
+      <section id="tab-historial" class="tab-pane">
+        <!-- Historial Ventas -->
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">💳 Historial de Ventas Realizadas</h3>
+          </div>
+          <div class="table-responsive">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID Venta</th>
+                  <th>Fecha y Hora</th>
+                  <th>Empleado / Cajero</th>
+                  <th>Artículos</th>
+                  <th>Total Cobrado</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="historial-ventas-body">
+                <tr><td colspan="6" style="text-align:center;">Cargando ventas...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Historial Compras -->
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">📥 Historial de Compras a Proveedores</h3>
+          </div>
+          <div class="table-responsive">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID Compra</th>
+                  <th>Fecha</th>
+                  <th>Encargado</th>
+                  <th>Artículos</th>
+                  <th>Total Pagado</th>
+                </tr>
+              </thead>
+              <tbody id="historial-compras-body">
+                <tr><td colspan="5" style="text-align:center;">Cargando historial de compras...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           5. PESTAÑA: CATÁLOGOS (CATEGORÍAS Y EMPLEADOS)
+           ========================================================= -->
+      <section id="tab-catalogos" class="tab-pane">
+        <!-- Categorías -->
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">🏷️ Categorías de Productos</h3>
+            <button class="btn btn-primary btn-sm" onclick="openModalCategory()">+ Nueva Categoría</button>
+          </div>
+          <div class="table-responsive">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Descripción</th>
+                  <th>Estado</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="categorias-table-body">
+                <tr><td colspan="4" style="text-align:center;">Cargando categorías...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Empleados -->
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">👥 Personal y Empleados</h3>
+            <button class="btn btn-primary btn-sm" onclick="openModalEmployee()">+ Nuevo Empleado</button>
+          </div>
+          <div class="table-responsive">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Nombre Completo</th>
+                  <th>Fecha Nacimiento</th>
+                  <th>Sexo</th>
+                  <th>Acción</th>
+                </tr>
+              </thead>
+              <tbody id="empleados-table-body">
+                <tr><td colspan="5" style="text-align:center;">Cargando empleados...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- =========================================================
+       MODALES
+       ========================================================= -->
+
+  <!-- Modal Producto (Crear / Editar) -->
+  <div id="modal-producto" class="modal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="modal-prod-title">Registrar Producto</h3>
+        <button class="modal-close" onclick="closeModal('modal-producto')">&times;</button>
+      </div>
+      <form id="prod-form" onsubmit="saveProduct(event)">
+        <input type="hidden" id="prod-id">
+        <div class="form-group">
+          <label for="prod-nombre">Nombre del Producto *</label>
+          <input type="text" id="prod-nombre" class="form-control" placeholder="Ej. Mouse Inalámbrico" required maxlength="45">
+        </div>
+        <div class="form-group">
+          <label for="prod-codigo">Código de Barras *</label>
+          <input type="text" id="prod-codigo" class="form-control" placeholder="Ej. 7501234567890" required maxlength="30">
+        </div>
+        <div class="form-group">
+          <label for="prod-categoria">Categoría *</label>
+          <select id="prod-categoria" class="form-control" required>
+            <option value="">Seleccione categoría...</option>
+          </select>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+          <div class="form-group">
+            <label for="prod-precio-compra">Precio Compra ($) *</label>
+            <input type="number" id="prod-precio-compra" class="form-control" placeholder="100.00" step="0.01" min="0" required>
+          </div>
+          <div class="form-group">
+            <label for="prod-precio-venta">Precio Venta ($) *</label>
+            <input type="number" id="prod-precio-venta" class="form-control" placeholder="150.00" step="0.01" min="0" required>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="prod-stock">Stock Inicial *</label>
+          <input type="number" id="prod-stock" class="form-control" placeholder="50" min="0" required>
+        </div>
+        <div class="form-group" style="display: flex; align-items: center; gap: 0.5rem;">
+          <input type="checkbox" id="prod-habilitado" checked>
+          <label for="prod-habilitado" style="margin-bottom: 0;">Producto Habilitado para Venta</label>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('modal-producto')">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Guardar Producto</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Compra (Abastecimiento) -->
+  <div id="modal-compra" class="modal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Registrar Compra a Proveedor</h3>
+        <button class="modal-close" onclick="closeModal('modal-compra')">&times;</button>
+      </div>
+      <form id="compra-form" onsubmit="savePurchase(event)">
+        <div class="form-group">
+          <label for="compra-empleado">Empleado Comprador *</label>
+          <select id="compra-empleado" class="form-control" required>
+            <option value="">Seleccione empleado...</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="compra-fecha">Fecha de Compra *</label>
+          <input type="date" id="compra-fecha" class="form-control" required>
+        </div>
+        <div class="form-group">
+          <label for="compra-producto">Producto a Abastecer *</label>
+          <select id="compra-producto" class="form-control" required>
+            <option value="">Seleccione producto...</option>
+          </select>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+          <div class="form-group">
+            <label for="compra-precio">Costo Unitario ($) *</label>
+            <input type="number" id="compra-precio" class="form-control" placeholder="Ej. 120.00" step="0.01" min="0" required>
+          </div>
+          <div class="form-group">
+            <label for="compra-cantidad">Cantidad a Ingresar *</label>
+            <input type="number" id="compra-cantidad" class="form-control" placeholder="Ej. 20" min="1" required>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('modal-compra')">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Ingresar al Inventario</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Categoría -->
+  <div id="modal-categoria" class="modal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Registrar Categoría</h3>
+        <button class="modal-close" onclick="closeModal('modal-categoria')">&times;</button>
+      </div>
+      <form id="cat-form" onsubmit="saveCategory(event)">
+        <div class="form-group">
+          <label for="cat-desc">Descripción de Categoría *</label>
+          <input type="text" id="cat-desc" class="form-control" placeholder="Ej. Lácteos y Quesos" required maxlength="45">
+        </div>
+        <div class="form-group" style="display: flex; align-items: center; gap: 0.5rem;">
+          <input type="checkbox" id="cat-habilitada" checked>
+          <label for="cat-habilitada" style="margin-bottom: 0;">Categoría Habilitada</label>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('modal-categoria')">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Guardar Categoría</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Empleado -->
+  <div id="modal-empleado" class="modal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Registrar Empleado</h3>
+        <button class="modal-close" onclick="closeModal('modal-empleado')">&times;</button>
+      </div>
+      <form id="emp-form" onsubmit="saveEmployee(event)">
+        <div class="form-group">
+          <label for="emp-nombre">Nombre Completo *</label>
+          <input type="text" id="emp-nombre" class="form-control" placeholder="Ej. Sofía Hernández" required maxlength="45">
+        </div>
+        <div class="form-group">
+          <label for="emp-fecha">Fecha de Nacimiento</label>
+          <input type="date" id="emp-fecha" class="form-control">
+        </div>
+        <div class="form-group">
+          <label for="emp-sexo">Sexo</label>
+          <select id="emp-sexo" class="form-control">
+            <option value="M">Masculino (M)</option>
+            <option value="F">Femenino (F)</option>
+            <option value="Otro">Otro</option>
+          </select>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" onclick="closeModal('modal-empleado')">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Guardar Empleado</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Recibo de Venta (Ticket) -->
+  <div id="modal-receipt" class="modal">
+    <div class="modal-content" style="max-width: 420px;">
+      <div class="modal-header">
+        <h3>Comprobante de Venta</h3>
+        <button class="modal-close" onclick="closeModal('modal-receipt')">&times;</button>
+      </div>
+      <div id="receipt-content"></div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="closeModal('modal-receipt')">Cerrar</button>
+        <button class="btn btn-primary" onclick="window.print()">🖨️ Imprimir</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container"></div>
+
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
